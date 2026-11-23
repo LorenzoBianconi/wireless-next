@@ -7,6 +7,8 @@
 #ifndef ATH12K_HAL_H
 #define ATH12K_HAL_H
 
+#include <linux/in6.h>
+
 #include "hw.h"
 
 struct ath12k_base;
@@ -1132,6 +1134,19 @@ struct hal_reo_status_header {
 	enum hal_reo_cmd_status cmd_status;
 	u16 cmd_exe_time;
 	u32 timestamp;
+};
+
+struct hal_flow_tuple {
+	/* IPv4 addresses are stored as IPv4-compatible IPv6 addresses
+	 * (::a.b.c.d), as configured in the FSE setup message.
+	 */
+	struct in6_addr src_v6;
+	struct in6_addr dst_v6;
+
+	u16 src_port;
+	u16 dst_port;
+
+	u8 l4_proto;
 };
 
 struct ath12k_hw_hal_params {
