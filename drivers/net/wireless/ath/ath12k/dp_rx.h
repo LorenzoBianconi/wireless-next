@@ -83,6 +83,16 @@ struct ath12k_dp_rx_rfc1042_hdr {
 	__be16 snap_type;
 } __packed;
 
+struct ath12k_dp_rx_fst {
+	struct ath12k_base *ab;
+
+	void *hal_rx_fst;
+	/* serialize the table access, the FST is shared by all the devices
+	 * and all the wiphys in the hw group
+	 */
+	struct mutex lock;
+};
+
 static inline u32 ath12k_he_gi_to_nl80211_he_gi(u8 sgi)
 {
 	u32 ret = 0;
@@ -267,4 +277,9 @@ void ath12k_dp_init_rx_tid_rxq(struct ath12k_dp_rx_tid_rxq *rx_tid_rxq,
 			       struct ath12k_dp_rx_tid *rx_tid,
 			       bool active);
 void ath12k_dp_mark_tid_as_inactive(struct ath12k_dp *dp, int peer_id, u8 tid);
+
+struct ath12k_dp_rx_fst *ath12k_dp_rx_fst_alloc(struct ath12k_base *ab);
+void ath12k_dp_rx_fst_free(struct ath12k_base *ab,
+			   struct ath12k_dp_hw_group *dp_hw_grp);
+int ath12k_dp_rx_fst_init(struct ath12k_base *ab);
 #endif /* ATH12K_DP_RX_H */

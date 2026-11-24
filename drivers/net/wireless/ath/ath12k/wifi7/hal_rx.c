@@ -974,3 +974,101 @@ void ath12k_wifi7_hal_reo_shared_qaddr_cache_clear(struct ath12k_base *ab)
 	ath12k_hif_write32(ab, HAL_SEQ_WCSS_UMAC_REO_REG +
 			   HAL_REO1_QDESC_ADDR(hal), val);
 }
+
+static void ath12k_wifi7_hal_rx_fst_toeplitz_cache_init(struct hal_rx_fst *fst,
+							u8 *key)
+{
+	u32 cur_key = key[0];
+	int i;
+
+	cur_key = (cur_key << 24) | (key[1] << 16) | (key[2] << 8) | key[3];
+	for (i = 0; i < HAL_RX_FST_HASH_KEY_SIZE; i++) {
+		u8 n = i + 4 < HAL_RX_FST_HASH_KEY_SIZE ? key[i + 4] : 0;
+		u32 shift_key[8] = { cur_key };
+		int j, s;
+
+		for (j = 1; j < ARRAY_SIZE(shift_key); j++)
+			shift_key[j] = cur_key << j |
+				       n >> (ARRAY_SIZE(shift_key) - j);
+
+		for (s = 0; s < (1 << ARRAY_SIZE(shift_key)); s++) {
+			int m = 1 << (ARRAY_SIZE(shift_key) - 1);
+			u32 hash = 0;
+
+			for (j = 0; j < ARRAY_SIZE(shift_key); j++) {
+				if (s & m)
+					hash ^= shift_key[j];
+				m >>= 1;
+			}
+			fst->key_cache[i][s] = hash;
+		}
+		cur_key = cur_key << ARRAY_SIZE(shift_key) | n;
+	}
+}
+
+/* The hardware uses only 315 of the 320 bits of the Toeplitz key: shift the
+ * key by 5 bits and reverse its byte order, as the hardware hash does, before
+ * building the per-byte lookup cache.
+ */
+static void ath12k_wifi7_hal_rx_fst_key_cache_init(struct hal_rx_fst *fst)
+{
+	u8 key[HAL_RX_FST_HASH_KEY_SIZE], shift_key[HAL_RX_FST_HASH_KEY_SIZE];
+	int i, j;
+
+	memcpy(key, fst->key, sizeof(key));
+	for (i = 0; i < 5; i++) {
+		int n;
+
+		for (j = sizeof(key) - 1; j >= 0; j--) {
+			n = j > 0 ? key[j - 1] & 0x80 ? 1 : 0 : 0;
+			key[j] = (key[j] << 1) | n;
+		}
+	}
+	for (i = 0, j = sizeof(key)  - 1; i < sizeof(shift_key); i++, j--)
+		shift_key[i] = key[j];
+
+	ath12k_wifi7_hal_rx_fst_toeplitz_cache_init(fst, shift_key);
+}
+
+struct hal_rx_fst *ath12k_wifi7_hal_rx_fst_alloc(struct ath12k_base *ab)
+{
+	static const u8 key[] = {
+		0x6d, 0x5a, 0x56, 0xda, 0x25, 0x5b, 0x0e, 0xc2,
+		0x41, 0x67, 0x25, 0x3d, 0x43, 0xa3, 0x8f, 0xb0,
+		0xd0, 0xca, 0x2b, 0xcb, 0xae, 0x7b, 0x30, 0xb4,
+		0x77, 0xcb, 0x2d, 0xa3, 0x80, 0x30, 0xf2, 0x0c,
+		0x6a, 0x42, 0xb7, 0x3b, 0xbe, 0xac, 0x01, 0xfa,
+	};
+	struct hal_rx_fst *fst;
+
+	BUILD_BUG_ON(sizeof(struct hal_rx_fse) != HAL_RX_FST_ENTRY_SIZE);
+
+	fst = kzalloc_obj(*fst, GFP_KERNEL);
+	if (!fst)
+		return NULL;
+
+	fst->num_entries = HAL_RX_FLOW_SEARCH_TABLE_SIZE;
+	fst->entry_size = HAL_RX_FST_ENTRY_SIZE;
+	fst->skid_len = HAL_RX_FST_MAX_SEARCH;
+	fst->key = key;
+
+	fst->d = dma_alloc_coherent(ab->dev,
+				    fst->num_entries * fst->entry_size,
+				    &fst->addr, GFP_KERNEL);
+	if (!fst->d) {
+		kfree(fst);
+		return NULL;
+	}
+
+	ath12k_wifi7_hal_rx_fst_key_cache_init(fst);
+
+	return fst;
+}
+
+void ath12k_wifi7_hal_rx_fst_free(struct ath12k_base *ab,
+				  struct hal_rx_fst *fst)
+{
+	dma_free_coherent(ab->dev, fst->num_entries * fst->entry_size, fst->d,
+			  fst->addr);
+	kfree(fst);
+}

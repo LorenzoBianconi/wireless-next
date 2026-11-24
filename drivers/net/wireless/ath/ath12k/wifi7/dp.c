@@ -156,6 +156,9 @@ static const struct ath12k_dp_arch_ops ath12k_wifi7_dp_arch_ops = {
 	.rx_tid_delete_handler = ath12k_wifi7_dp_rx_tid_delete_handler,
 	.peer_create = ath12k_wifi7_dp_peer_create,
 	.peer_delete = ath12k_wifi7_dp_peer_delete,
+	.rx_fst_alloc = ath12k_wifi7_dp_rx_fst_alloc,
+	.rx_fst_free = ath12k_wifi7_dp_rx_fst_free,
+	.rx_fst_init = ath12k_wifi7_dp_rx_fst_init,
 };
 
 /* TODO: remove export once this file is built with wifi7 ko */

@@ -1009,6 +1009,12 @@ static int ath12k_core_start(struct ath12k_base *ab)
 		goto err_reo_cleanup;
 	}
 
+	ret = ath12k_dp_rx_fst_init(ab);
+	if (ret) {
+		ath12k_err(ab, "failed init fst: %d\n", ret);
+		goto err_reo_cleanup;
+	}
+
 	ath12k_acpi_set_dsm_func(ab);
 
 	/* Indicate the core start in the appropriate group */
