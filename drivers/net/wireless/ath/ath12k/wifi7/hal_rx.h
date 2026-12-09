@@ -811,6 +811,18 @@ enum hal_mon_reception_type {
 #define HAL_RU_PER80(ru_per80, num_80mhz, ru_idx_per80mhz) \
 			(HAL_RU(ru_per80, num_80mhz, ru_idx_per80mhz))
 
+/* info1 */
+#define HAL_RX_FSE_DST_PORT		GENMASK(31, 16)
+#define HAL_RX_FSE_SRC_PORT		GENMASK(15, 0)
+/* info2 */
+#define HAL_RX_FSE_REO_DST_HANDLER	GENMASK(31, 30)
+#define HAL_RX_FSE_MSDU_DROP		BIT(29)
+#define HAL_RX_FSE_REO_ID		GENMASK(28, 24)
+#define HAL_RX_FSE_USE_PPE		BIT(23)
+#define HAL_RX_FSE_SERVICE_CODE		GENMASK(21, 13)
+#define HAL_RX_FSE_VALID		BIT(8)
+#define HAL_RX_FSE_L4_PROTOCOL		GENMASK(7, 0)
+
 /* Flow Search Table entry, read by the hardware. The address dwords are
  * ordered from the most significant one (bits 127:96) to the least
  * significant one (bits 31:0). IPv4 addresses are stored as
@@ -831,6 +843,7 @@ struct hal_rx_fse {
 };
 
 #define HAL_RX_FST_HASH_KEY_SIZE	40
+#define HAL_RX_FST_HASH_DATA_SIZE	37
 #define HAL_RX_FST_KEY_CACHE_SIZE	256
 #define HAL_RX_FLOW_SEARCH_TABLE_SIZE	2048
 #define HAL_RX_FST_TOEPLITZ_KEYLEN	40
@@ -912,5 +925,18 @@ void ath12k_wifi7_hal_reo_qdesc_setup(struct hal_rx_reo_queue *qdesc,
 struct hal_rx_fst *ath12k_wifi7_hal_rx_fst_alloc(struct ath12k_base *ab);
 void ath12k_wifi7_hal_rx_fst_free(struct ath12k_base *ab,
 				  struct hal_rx_fst *fst);
+int ath12k_wifi7_hal_rx_fse_next_entry_hash_get(struct hal_rx_fst *fst,
+						u32 flow_hash,
+						struct rx_flow_info *info,
+						u32 *hw_hash);
+int ath12k_wifi7_hal_rx_fse_entry_hash_get(struct hal_rx_fst *fst,
+					   u32 flow_hash,
+					   struct hal_flow_tuple *tuple,
+					   u32 *hw_hash);
+int ath12k_wifi7_hal_rx_fse_entry_commit(struct hal_rx_fst *fst, u32 hash,
+					 struct rx_flow_info *info);
+void ath12k_wifi7_hal_rx_fse_entry_delete(struct hal_rx_fse *e);
+u32 ath12k_wifi7_hal_rx_fse_toeplitz_hash_get(struct hal_rx_fst *fst,
+					      struct hal_flow_tuple *tuple);
 
 #endif

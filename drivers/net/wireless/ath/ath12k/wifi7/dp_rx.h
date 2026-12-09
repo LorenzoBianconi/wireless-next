@@ -65,7 +65,15 @@ void ath12k_wifi7_dp_rx_fst_free(struct ath12k_dp *dp,
 				 struct ath12k_dp_rx_fst *fst);
 int ath12k_wifi7_dp_rx_fst_init(struct ath12k_dp *dp,
 				struct ath12k_dp_rx_fst *fst);
+int ath12k_wifi7_dp_rx_fse_entry_add(struct ath12k_dp *dp,
+				     struct ath12k_dp_rx_fst *fst,
+				     struct rx_flow_info *info);
+int ath12k_wifi7_dp_rx_fse_entry_delete(struct ath12k_dp *dp,
+					struct ath12k_dp_rx_fst *fst,
+					struct rx_flow_info *info);
 int ath12k_wifi7_dp_rx_fse_cache_update(struct ath12k_dp *dp,
 					enum dp_flow_fst_op op_code,
 					struct hal_flow_tuple *tuple);
+int ath12k_wifi7_dp_rx_fse_table_flush(struct ath12k_dp *dp,
+				       struct ath12k_dp_rx_fst *fst);
 #endif

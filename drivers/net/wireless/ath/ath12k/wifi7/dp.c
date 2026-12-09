@@ -159,7 +159,10 @@ static const struct ath12k_dp_arch_ops ath12k_wifi7_dp_arch_ops = {
 	.rx_fst_alloc = ath12k_wifi7_dp_rx_fst_alloc,
 	.rx_fst_free = ath12k_wifi7_dp_rx_fst_free,
 	.rx_fst_init = ath12k_wifi7_dp_rx_fst_init,
+	.rx_fse_entry_add = ath12k_wifi7_dp_rx_fse_entry_add,
+	.rx_fse_entry_delete = ath12k_wifi7_dp_rx_fse_entry_delete,
 	.rx_fse_cache_update = ath12k_wifi7_dp_rx_fse_cache_update,
+	.rx_fse_flush_table = ath12k_wifi7_dp_rx_fse_table_flush,
 };
 
 /* TODO: remove export once this file is built with wifi7 ko */

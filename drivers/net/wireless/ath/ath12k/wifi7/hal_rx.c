@@ -1072,3 +1072,190 @@ void ath12k_wifi7_hal_rx_fst_free(struct ath12k_base *ab,
 			  fst->addr);
 	kfree(fst);
 }
+
+u32 ath12k_wifi7_hal_rx_fse_toeplitz_hash_get(struct hal_rx_fst *fst,
+					      struct hal_flow_tuple *tuple)
+{
+	u8 p[HAL_RX_FST_HASH_KEY_SIZE] = {};
+	u32 hash = 0;
+	int i, j;
+
+	/* Hash input layout: the address dwords as stored in the FSE entry,
+	 * i.e. host order values in little endian, followed by the ports and
+	 * the L4 protocol in little endian.
+	 */
+	for (i = 0; i < ARRAY_SIZE(tuple->src_v6.s6_addr32); i++) {
+		put_unaligned_le32(be32_to_cpu(tuple->src_v6.s6_addr32[i]),
+				   &p[4 * i]);
+		put_unaligned_le32(be32_to_cpu(tuple->dst_v6.s6_addr32[i]),
+				   &p[16 + 4 * i]);
+	}
+	put_unaligned_le16(tuple->src_port, &p[32]);
+	put_unaligned_le16(tuple->dst_port, &p[34]);
+	p[36] = tuple->l4_proto;
+
+	for (i = 0, j = HAL_RX_FST_HASH_DATA_SIZE - 1;
+	     i < HAL_RX_FST_HASH_KEY_SIZE && j >= 0; i++, j--)
+		hash ^= fst->key_cache[i][p[j]];
+
+	hash >>= 12;
+	hash = hash % fst->num_entries;
+
+	return hash;
+}
+
+static int ath12k_wifi7_hal_rx_fse_tuple_get(struct hal_rx_fst *fst, u32 hash,
+					     struct hal_flow_tuple *tuple)
+{
+	struct hal_rx_fse *e = &fst->d[hash];
+	int i;
+
+	if (!le32_get_bits(e->info2, HAL_RX_FSE_VALID))
+		return -EINVAL;
+
+	for (i = 0; i < ARRAY_SIZE(e->src_ip); i++) {
+		tuple->src_v6.s6_addr32[i] = cpu_to_be32(le32_to_cpu(e->src_ip[i]));
+		tuple->dst_v6.s6_addr32[i] = cpu_to_be32(le32_to_cpu(e->dst_ip[i]));
+	}
+	tuple->src_port = le32_get_bits(e->info1, HAL_RX_FSE_SRC_PORT);
+	tuple->dst_port = le32_get_bits(e->info1, HAL_RX_FSE_DST_PORT);
+	tuple->l4_proto = le32_get_bits(e->info2, HAL_RX_FSE_L4_PROTOCOL);
+
+	return 0;
+}
+
+static bool ath12k_wifi7_hal_rx_fse_tuple_cmp(const struct hal_flow_tuple *a,
+					      const struct hal_flow_tuple *b)
+{
+	return !memcmp(&a->src_v6, &b->src_v6, sizeof(a->src_v6)) &&
+	       !memcmp(&a->dst_v6, &b->dst_v6, sizeof(a->dst_v6)) &&
+	       a->src_port == b->src_port && a->dst_port == b->dst_port &&
+	       a->l4_proto == b->l4_proto;
+}
+
+int ath12k_wifi7_hal_rx_fse_next_entry_hash_get(struct hal_rx_fst *fst,
+						u32 flow_hash,
+						struct rx_flow_info *info,
+						u32 *hw_hash)
+{
+	u32 free_hash = U32_MAX;
+	int i;
+
+	for (i = 0; i < fst->skid_len; i++) {
+		u32 hash = (flow_hash + i) % fst->num_entries;
+		struct hal_flow_tuple t = {};
+		struct hal_rx_fse *e;
+		u8 ppe;
+
+		if (ath12k_wifi7_hal_rx_fse_tuple_get(fst, hash, &t)) {
+			if (free_hash == U32_MAX)
+				free_hash = hash;
+			continue;
+		}
+
+		if (!ath12k_wifi7_hal_rx_fse_tuple_cmp(&info->tuple, &t))
+			continue;
+
+		/* The flow is already programmed, update it if the
+		 * parameters have changed.
+		 */
+		*hw_hash = hash;
+		e = &fst->d[hash];
+
+		ppe = le32_get_bits(e->info2, HAL_RX_FSE_USE_PPE);
+		if (ppe != info->ppe)
+			return 0;
+
+		if (!(le32_to_cpu(e->meta) & info->fse_meta))
+			return 0;
+
+		if (le32_get_bits(e->info2, HAL_RX_FSE_SERVICE_CODE) !=
+		    info->service_code)
+			return 0;
+
+		return -EEXIST;
+	}
+
+	if (free_hash == U32_MAX)
+		return -ERANGE;
+
+	*hw_hash = free_hash;
+
+	return 0;
+}
+
+int ath12k_wifi7_hal_rx_fse_entry_hash_get(struct hal_rx_fst *fst,
+					   u32 flow_hash,
+					   struct hal_flow_tuple *tuple,
+					   u32 *hw_hash)
+{
+	int i;
+
+	for (i = 0; i < fst->skid_len; i++) {
+		struct hal_flow_tuple t = {};
+
+		*hw_hash = (flow_hash + i) % fst->num_entries;
+		if (ath12k_wifi7_hal_rx_fse_tuple_get(fst, *hw_hash, &t))
+			continue;
+
+		if (ath12k_wifi7_hal_rx_fse_tuple_cmp(tuple, &t))
+			return 0;
+	}
+
+	return -ENODEV;
+}
+
+int ath12k_wifi7_hal_rx_fse_entry_commit(struct hal_rx_fst *fst, u32 hash,
+					 struct rx_flow_info *info)
+{
+	struct hal_flow_tuple *tuple = &info->tuple;
+	struct hal_rx_fse *e = &fst->d[hash];
+	int i, ring_id = info->ring_id;
+
+	/* The hardware can read the entry from memory at any time, so a valid
+	 * entry is invalidated before it is modified and VALID is set only
+	 * once all the other fields are written.
+	 */
+	if (le32_get_bits(e->info2, HAL_RX_FSE_VALID)) {
+		e->info2 = 0;
+		dma_wmb();
+	}
+
+	for (i = 0; i < ARRAY_SIZE(e->src_ip); i++) {
+		e->src_ip[i] = cpu_to_le32(be32_to_cpu(tuple->src_v6.s6_addr32[i]));
+		e->dst_ip[i] = cpu_to_le32(be32_to_cpu(tuple->dst_v6.s6_addr32[i]));
+	}
+	e->info1 = le32_encode_bits(tuple->dst_port, HAL_RX_FSE_DST_PORT) |
+		   le32_encode_bits(tuple->src_port, HAL_RX_FSE_SRC_PORT);
+	/* Each user of the flow owns some bits of the metadata. The field is
+	 * cleared when the entry is deleted, so it is zero for a new entry.
+	 */
+	e->meta |= cpu_to_le32(info->fse_meta);
+	e->info3 = 0;
+	e->msdu_byte = 0;
+	e->timestamp = 0;
+	e->info4 = 0;
+	e->info5 = 0;
+
+	/* Make sure the entry is fully written before marking it valid */
+	dma_wmb();
+	ring_id = ring_id < 4 ? HAL_RX_REO_DEST_RING_SW1 + ring_id
+			      : HAL_RX_REO_DEST_RING_SW5 + ring_id - 4;
+	e->info2 = le32_encode_bits(tuple->l4_proto, HAL_RX_FSE_L4_PROTOCOL) |
+		   le32_encode_bits(info->service_code,
+				    HAL_RX_FSE_SERVICE_CODE) |
+		   le32_encode_bits(info->ppe, HAL_RX_FSE_USE_PPE) |
+		   le32_encode_bits(ring_id, HAL_RX_FSE_REO_ID) |
+		   le32_encode_bits(info->drop, HAL_RX_FSE_MSDU_DROP) |
+		   le32_encode_bits(HAL_RX_FSE_REO_DEST_FT,
+				    HAL_RX_FSE_REO_DST_HANDLER) |
+		   le32_encode_bits(1, HAL_RX_FSE_VALID);
+
+	return 0;
+}
+
+void ath12k_wifi7_hal_rx_fse_entry_delete(struct hal_rx_fse *e)
+{
+	e->info2 = 0;
+	e->meta = 0;
+}

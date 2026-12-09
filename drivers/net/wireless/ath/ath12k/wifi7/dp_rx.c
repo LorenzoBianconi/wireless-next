@@ -2417,6 +2417,125 @@ int ath12k_wifi7_dp_rx_fst_init(struct ath12k_dp *dp,
 	return 0;
 }
 
+int ath12k_wifi7_dp_rx_fse_entry_delete(struct ath12k_dp *dp,
+					struct ath12k_dp_rx_fst *fst,
+					struct rx_flow_info *info)
+{
+	struct hal_rx_fst *h_fst = fst->hal_rx_fst;
+	u32 hash, flow_hash, meta;
+	struct hal_rx_fse *e;
+	int ret;
+
+	mutex_lock(&fst->lock);
+
+	flow_hash = ath12k_wifi7_hal_rx_fse_toeplitz_hash_get(h_fst,
+							      &info->tuple);
+	ret = ath12k_wifi7_hal_rx_fse_entry_hash_get(h_fst, flow_hash,
+						     &info->tuple, &hash);
+	if (ret)
+		goto unlock;
+
+	e = &h_fst->d[hash];
+
+	/* Each user of the flow owns some bits of the metadata. Drop the
+	 * bits of the caller and keep the entry if other users remain.
+	 */
+	meta = le32_to_cpu(e->meta) & ~info->fse_meta;
+	if (info->fse_meta && meta) {
+		/* The flow is still used by others, keep the entry and flush
+		 * the caches so the devices pick up the new metadata.
+		 */
+		e->meta = cpu_to_le32(meta);
+		ret = ath12k_wifi7_dp_rx_fse_cache_update(dp,
+							  DP_FST_OP_CACHE_FLUSH,
+							  &info->tuple);
+		if (ret)
+			ath12k_err(dp->ab,
+				   "failed updating cache for entry %08x: %d\n",
+				   hash, ret);
+		goto unlock;
+	}
+
+	ath12k_wifi7_hal_rx_fse_entry_delete(e);
+	ret = ath12k_wifi7_dp_rx_fse_cache_update(dp, DP_FST_OP_CACHE_FLUSH,
+						  &info->tuple);
+	if (ret)
+		ath12k_err(dp->ab,
+			   "failed invalidating cache for entry %08x: %d\n",
+			   hash, ret);
+unlock:
+	mutex_unlock(&fst->lock);
+
+	return ret;
+}
+
+int ath12k_wifi7_dp_rx_fse_entry_add(struct ath12k_dp *dp,
+				     struct ath12k_dp_rx_fst *fst,
+				     struct rx_flow_info *info)
+{
+	struct hal_rx_fst *h_fst = fst->hal_rx_fst;
+	u32 flow_hash, hash;
+	int ret;
+
+	mutex_lock(&fst->lock);
+
+	flow_hash = ath12k_wifi7_hal_rx_fse_toeplitz_hash_get(h_fst,
+							      &info->tuple);
+	ret = ath12k_wifi7_hal_rx_fse_next_entry_hash_get(h_fst, flow_hash,
+							  info, &hash);
+	if (ret < 0)
+		goto unlock;
+
+	ret = ath12k_wifi7_hal_rx_fse_entry_commit(h_fst, hash, info);
+	if (ret)
+		goto unlock;
+
+	ret = ath12k_wifi7_dp_rx_fse_cache_update(dp, DP_FST_OP_CACHE_FLUSH,
+						  &info->tuple);
+	if (ret) {
+		/* Roll back: invalidate the entry and flush the caches again,
+		 * so the devices that received the first flush drop it.
+		 */
+		ath12k_wifi7_hal_rx_fse_entry_delete(&h_fst->d[hash]);
+		ath12k_wifi7_dp_rx_fse_cache_update(dp, DP_FST_OP_CACHE_FLUSH,
+						    &info->tuple);
+	} else {
+		info->hash = hash;
+	}
+unlock:
+	mutex_unlock(&fst->lock);
+
+	return ret;
+}
+
+int ath12k_wifi7_dp_rx_fse_table_flush(struct ath12k_dp *dp,
+				       struct ath12k_dp_rx_fst *fst)
+{
+	struct hal_rx_fst *h_fst = fst->hal_rx_fst;
+	int i, ret;
+
+	mutex_lock(&fst->lock);
+
+	for (i = 0; i < h_fst->num_entries; i++) {
+		struct hal_rx_fse *e = &h_fst->d[i];
+
+		if (!le32_get_bits(e->info2, HAL_RX_FSE_VALID))
+			continue;
+
+		ath12k_wifi7_hal_rx_fse_entry_delete(e);
+	}
+
+	ret = ath12k_wifi7_dp_rx_fse_cache_update(dp,
+						  DP_FST_OP_CACHE_FLUSH_TABLE,
+						  NULL);
+	if (ret)
+		ath12k_err(dp->ab, "failed flushing table caches: %d\n", ret);
+
+	mutex_unlock(&fst->lock);
+
+	return ret;
+}
+
 int ath12k_wifi7_dp_rx_fse_cache_update(struct ath12k_dp *dp,
 					enum dp_flow_fst_op op_code,
 					struct hal_flow_tuple *tuple)

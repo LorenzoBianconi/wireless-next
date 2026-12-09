@@ -373,6 +373,19 @@ struct ath12k_link_stats {
 	u32 tx_desc_type[DP_DESC_TYPE_MAX];
 };
 
+#define HAL_RX_FSE_REO_DEST_FT	0
+
+struct rx_flow_info {
+	struct hal_flow_tuple tuple;
+	u16 fse_meta;
+	u16 service_code;
+	u8 ring_id;
+	u8 drop	:1,
+	   ppe	:1;
+	/* FST entry index, set by rx_fse_entry_add */
+	u32 hash;
+};
+
 /* DP arch ops to communicate from common module
  * to arch specific module
  */
@@ -430,6 +443,14 @@ struct ath12k_dp_arch_ops {
 	int (*rx_fst_alloc)(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst);
 	void (*rx_fst_free)(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst);
 	int (*rx_fst_init)(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst);
+	int (*rx_fse_entry_add)(struct ath12k_dp *dp,
+				struct ath12k_dp_rx_fst *fst,
+				struct rx_flow_info *info);
+	int (*rx_fse_entry_delete)(struct ath12k_dp *dp,
+			           struct ath12k_dp_rx_fst *fst,
+				   struct rx_flow_info *info);
+	int (*rx_fse_flush_table)(struct ath12k_dp *dp,
+				  struct ath12k_dp_rx_fst *fst);
 	int (*rx_fse_cache_update)(struct ath12k_dp *dp,
 				   enum dp_flow_fst_op op_code,
 				   struct hal_flow_tuple *tuple);
@@ -850,6 +871,29 @@ static inline int
 ath12k_dp_arch_rx_fst_init(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst)
 {
 	return dp->ops->rx_fst_init(dp, fst);
+}
+
+static inline int
+ath12k_dp_arch_rx_fse_entry_add(struct ath12k_dp *dp,
+				struct ath12k_dp_rx_fst *fst,
+				struct rx_flow_info *info)
+{
+	return dp->ops->rx_fse_entry_add(dp, fst, info);
+}
+
+static inline int
+ath12k_dp_arch_rx_fse_entry_delete(struct ath12k_dp *dp,
+				   struct ath12k_dp_rx_fst *fst,
+				   struct rx_flow_info *info)
+{
+	return dp->ops->rx_fse_entry_delete(dp, fst, info);
+}
+
+static inline int
+ath12k_dp_arch_rx_fse_flush_table(struct ath12k_dp *dp,
+				  struct ath12k_dp_rx_fst *fst)
+{
+	return dp->ops->rx_fse_flush_table(dp, fst);
 }
 
 static inline int
