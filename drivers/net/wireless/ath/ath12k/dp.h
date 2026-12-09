@@ -430,6 +430,9 @@ struct ath12k_dp_arch_ops {
 	int (*rx_fst_alloc)(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst);
 	void (*rx_fst_free)(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst);
 	int (*rx_fst_init)(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst);
+	int (*rx_fse_cache_update)(struct ath12k_dp *dp,
+				   enum dp_flow_fst_op op_code,
+				   struct hal_flow_tuple *tuple);
 };
 
 struct ath12k_device_dp_tx_err_stats {
@@ -847,6 +850,14 @@ static inline int
 ath12k_dp_arch_rx_fst_init(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst)
 {
 	return dp->ops->rx_fst_init(dp, fst);
+}
+
+static inline int
+ath12k_dp_arch_rx_fse_cache_update(struct ath12k_dp *dp,
+				   enum dp_flow_fst_op op_code,
+				   struct hal_flow_tuple *tuple)
+{
+	return dp->ops->rx_fse_cache_update(dp, op_code, tuple);
 }
 
 u8 ath12k_dp_drv_link_id_to_device_id(struct ath12k_hw_group *ag, u8 drv_link_id);

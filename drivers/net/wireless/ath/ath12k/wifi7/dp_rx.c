@@ -2416,3 +2416,38 @@ int ath12k_wifi7_dp_rx_fst_init(struct ath12k_dp *dp,
 
 	return 0;
 }
+
+int ath12k_wifi7_dp_rx_fse_cache_update(struct ath12k_dp *dp,
+					enum dp_flow_fst_op op_code,
+					struct hal_flow_tuple *tuple)
+{
+	struct ath12k_hw_group *ag = dp->ab->ag;
+	int i, ret = 0;
+
+	for (i = 0; i < ag->num_devices; i++) {
+		struct ath12k_base *p_ab = ag->ab[i];
+		int err;
+
+		if (!p_ab)
+			continue;
+
+		/* Skip the devices whose firmware is not running */
+		if (!READ_ONCE(p_ab->hw_group_ref) ||
+		    test_bit(ATH12K_FLAG_CRASH_FLUSH, &p_ab->dev_flags) ||
+		    test_bit(ATH12K_FLAG_RECOVERY, &p_ab->dev_flags) ||
+		    test_bit(ATH12K_FLAG_UNREGISTERING, &p_ab->dev_flags))
+			continue;
+
+		/* Keep going on error, so the other devices do not keep a
+		 * stale copy of the entries in their cache.
+		 */
+		err = ath12k_dp_htt_rx_fse_flow_op(p_ab, op_code, tuple);
+		if (err) {
+			ath12k_warn(p_ab, "failed to send fse op %d: %d\n",
+				    op_code, err);
+			ret = err;
+		}
+	}
+
+	return ret;
+}

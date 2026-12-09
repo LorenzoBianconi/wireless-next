@@ -65,4 +65,7 @@ void ath12k_wifi7_dp_rx_fst_free(struct ath12k_dp *dp,
 				 struct ath12k_dp_rx_fst *fst);
 int ath12k_wifi7_dp_rx_fst_init(struct ath12k_dp *dp,
 				struct ath12k_dp_rx_fst *fst);
+int ath12k_wifi7_dp_rx_fse_cache_update(struct ath12k_dp *dp,
+					enum dp_flow_fst_op op_code,
+					struct hal_flow_tuple *tuple);
 #endif
