@@ -647,6 +647,8 @@ static const struct ath12k_hw_params ath12k_wifi7_hw_params[] = {
 		.supports_monitor = true,
 		.supports_cong_ctrl_max_msdus = true,
 
+		.fse = true,
+
 		.idle_ps = false,
 		.download_calib = true,
 		.supports_suspend = false,
