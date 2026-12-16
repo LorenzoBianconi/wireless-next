@@ -1375,6 +1375,7 @@ static const struct ieee80211_ops ath12k_ops_wifi7 = {
 	.conf_tx                        = ath12k_mac_op_conf_tx,
 	.set_antenna			= ath12k_mac_op_set_antenna,
 	.get_antenna			= ath12k_mac_op_get_antenna,
+	.get_rx_ring_count		= ath12k_mac_op_get_rx_ring_count,
 	.ampdu_action			= ath12k_mac_op_ampdu_action,
 	.add_chanctx			= ath12k_mac_op_add_chanctx,
 	.remove_chanctx			= ath12k_mac_op_remove_chanctx,

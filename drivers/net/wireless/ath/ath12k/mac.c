@@ -11316,6 +11316,27 @@ int ath12k_mac_op_get_antenna(struct ieee80211_hw *hw, int radio_idx,
 }
 EXPORT_SYMBOL(ath12k_mac_op_get_antenna);
 
+/* Number of REO destination rings serviced by the host, i.e. the rx rings
+ * that can be selected by the rx flow classification rules. Bit i of the
+ * rx ring masks is serviced as reo_dst_ring[i].
+ */
+u32 ath12k_mac_op_get_rx_ring_count(struct ieee80211_hw *hw)
+{
+	struct ath12k_base *ab = ath12k_ah_to_ar(ath12k_hw_to_ah(hw), 0)->ab;
+	const struct ath12k_hw_ring_mask *ring_mask = ab->hw_params->ring_mask;
+	u8 mask = 0;
+	int i;
+
+	if (!ring_mask)
+		return 0;
+
+	for (i = 0; i < ATH12K_EXT_IRQ_GRP_NUM_MAX; i++)
+		mask |= ring_mask->rx[i];
+
+	return hweight8(mask);
+}
+EXPORT_SYMBOL(ath12k_mac_op_get_rx_ring_count);
+
 int ath12k_mac_op_set_antenna(struct ieee80211_hw *hw, int radio_idx,
 			      u32 tx_ant, u32 rx_ant)
 {

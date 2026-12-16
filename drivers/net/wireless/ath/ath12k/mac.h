@@ -269,6 +269,7 @@ int ath12k_mac_op_set_antenna(struct ieee80211_hw *hw, int radio_idx,
 			      u32 tx_ant, u32 rx_ant);
 int ath12k_mac_op_get_antenna(struct ieee80211_hw *hw, int radio_idx,
 			      u32 *tx_ant, u32 *rx_ant);
+u32 ath12k_mac_op_get_rx_ring_count(struct ieee80211_hw *hw);
 int ath12k_mac_op_ampdu_action(struct ieee80211_hw *hw,
 			       struct ieee80211_vif *vif,
 			       struct ieee80211_ampdu_params *params);
