@@ -4559,6 +4559,13 @@ struct ieee80211_prep_tx_info {
  *	not held for this callback since it's expected to return a static
  *	value.
  *
+ * @set_rxnfc: Ethtool API to add or remove rx flow classification rules
+ *	(ETHTOOL_SRXCLSRLINS and ETHTOOL_SRXCLSRLDEL), used to steer the
+ *	received frames to a given hw rx ring or to drop them. On insertion,
+ *	if the rule location is RX_CLS_LOC_ANY, the driver must store the
+ *	selected location in info->fs.location. Only called for interfaces
+ *	added to the driver, with the wiphy mutex held. Optional.
+ *
  * @mgd_prepare_tx: Prepare for transmitting a management frame for association
  *	before associated. In multi-channel scenarios, a virtual interface is
  *	bound to a channel before it is associated, but as it isn't associated
@@ -5035,6 +5042,8 @@ struct ieee80211_ops {
 				  struct ieee80211_vif *vif,
 				  u32 sset, u8 *data);
 	u32	(*get_rx_ring_count)(struct ieee80211_hw *hw);
+	int	(*set_rxnfc)(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+			     struct ethtool_rxnfc *info);
 
 	void	(*mgd_prepare_tx)(struct ieee80211_hw *hw,
 				  struct ieee80211_vif *vif,

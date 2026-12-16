@@ -80,6 +80,20 @@ static u32 ieee80211_get_rx_ring_count(struct net_device *dev)
 	return drv_get_rx_ring_count(local);
 }
 
+static int ieee80211_set_rxnfc(struct net_device *dev,
+			       struct ethtool_rxnfc *info)
+{
+	struct ieee80211_sub_if_data *sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	struct ieee80211_local *local = sdata->local;
+
+	guard(wiphy)(local->hw.wiphy);
+
+	if (!(sdata->flags & IEEE80211_SDATA_IN_DRIVER))
+		return -ENETDOWN;
+
+	return drv_set_rxnfc(local, sdata, info);
+}
+
 static void ieee80211_get_stats(struct net_device *dev,
 				struct ethtool_stats *stats,
 				u64 *data)
@@ -263,4 +277,5 @@ const struct ethtool_ops ieee80211_ethtool_ops = {
 	.get_ethtool_stats = ieee80211_get_stats,
 	.get_sset_count = ieee80211_get_sset_count,
 	.get_rx_ring_count = ieee80211_get_rx_ring_count,
+	.set_rxnfc = ieee80211_set_rxnfc,
 };
