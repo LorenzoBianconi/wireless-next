@@ -292,6 +292,11 @@ DEFINE_EVENT(local_only_evt, drv_get_et_stats,
 	     TP_ARGS(local)
 );
 
+DEFINE_EVENT(local_only_evt, drv_get_rx_ring_count,
+	     TP_PROTO(struct ieee80211_local *local),
+	     TP_ARGS(local)
+);
+
 DEFINE_EVENT(local_only_evt, drv_suspend,
 	TP_PROTO(struct ieee80211_local *local),
 	TP_ARGS(local)

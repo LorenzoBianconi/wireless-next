@@ -88,6 +88,17 @@ static inline int drv_get_et_sset_count(struct ieee80211_sub_if_data *sdata,
 	return rv;
 }
 
+static inline u32 drv_get_rx_ring_count(struct ieee80211_local *local)
+{
+	u32 ret;
+
+	trace_drv_get_rx_ring_count(local);
+	ret = local->ops->get_rx_ring_count(&local->hw);
+	trace_drv_return_u32(local, ret);
+
+	return ret;
+}
+
 int drv_start(struct ieee80211_local *local);
 void drv_stop(struct ieee80211_local *local, bool suspend);
 

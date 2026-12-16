@@ -69,6 +69,17 @@ static int ieee80211_get_sset_count(struct net_device *dev, int sset)
 	return rv;
 }
 
+static u32 ieee80211_get_rx_ring_count(struct net_device *dev)
+{
+	struct ieee80211_sub_if_data *sdata = IEEE80211_DEV_TO_SUB_IF(dev);
+	struct ieee80211_local *local = sdata->local;
+
+	if (!local->ops->get_rx_ring_count)
+		return dev->real_num_rx_queues;
+
+	return drv_get_rx_ring_count(local);
+}
+
 static void ieee80211_get_stats(struct net_device *dev,
 				struct ethtool_stats *stats,
 				u64 *data)
@@ -251,4 +262,5 @@ const struct ethtool_ops ieee80211_ethtool_ops = {
 	.get_strings = ieee80211_get_strings,
 	.get_ethtool_stats = ieee80211_get_stats,
 	.get_sset_count = ieee80211_get_sset_count,
+	.get_rx_ring_count = ieee80211_get_rx_ring_count,
 };

@@ -4553,6 +4553,12 @@ struct ieee80211_prep_tx_info {
  *	Note that the wiphy mutex is not held for this callback since it's
  *	expected to return a static value.
  *
+ * @get_rx_ring_count: Ethtool API to get the number of hw rx rings, used
+ *	as rx flow steering destinations. Optional, if not implemented the
+ *	number of netdev rx queues is reported. Note that the wiphy mutex is
+ *	not held for this callback since it's expected to return a static
+ *	value.
+ *
  * @mgd_prepare_tx: Prepare for transmitting a management frame for association
  *	before associated. In multi-channel scenarios, a virtual interface is
  *	bound to a channel before it is associated, but as it isn't associated
@@ -5028,6 +5034,7 @@ struct ieee80211_ops {
 	void	(*get_et_strings)(struct ieee80211_hw *hw,
 				  struct ieee80211_vif *vif,
 				  u32 sset, u8 *data);
+	u32	(*get_rx_ring_count)(struct ieee80211_hw *hw);
 
 	void	(*mgd_prepare_tx)(struct ieee80211_hw *hw,
 				  struct ieee80211_vif *vif,
