@@ -134,6 +134,22 @@ static inline int drv_set_rxnfc(struct ieee80211_local *local,
 	return ret;
 }
 
+static inline int drv_flush_rxnfc(struct ieee80211_local *local,
+				  struct ieee80211_sub_if_data *sdata)
+{
+	int ret = -EOPNOTSUPP;
+
+	might_sleep();
+	lockdep_assert_wiphy(local->hw.wiphy);
+
+	trace_drv_flush_rxnfc(local, sdata);
+	if (local->ops->flush_rxnfc)
+		ret = local->ops->flush_rxnfc(&local->hw, &sdata->vif);
+	trace_drv_return_int(local, ret);
+
+	return ret;
+}
+
 int drv_start(struct ieee80211_local *local);
 void drv_stop(struct ieee80211_local *local, bool suspend);
 

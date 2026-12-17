@@ -4574,6 +4574,14 @@ struct ieee80211_prep_tx_info {
  *	if the rule location is RX_CLS_LOC_ANY, the driver must store the
  *	selected location in info->fs.location. Only called for interfaces
  *	added to the driver, with the wiphy mutex held. Optional.
+ *	If implemented, mac80211 advertises the NETIF_F_NTUPLE netdev feature
+ *	and new rules are only accepted while it is enabled.
+ *
+ * @flush_rxnfc: Remove all the rx flow classification rules configured on
+ *	the given interface. Called when the NETIF_F_NTUPLE netdev feature is
+ *	disabled, only for interfaces added to the driver and with the wiphy
+ *	mutex held. Required to disable NETIF_F_NTUPLE if @set_rxnfc is
+ *	implemented.
  *
  * @mgd_prepare_tx: Prepare for transmitting a management frame for association
  *	before associated. In multi-channel scenarios, a virtual interface is
@@ -5055,6 +5063,8 @@ struct ieee80211_ops {
 			     struct ethtool_rxnfc *info, u32 *rule_locs);
 	int	(*set_rxnfc)(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 			     struct ethtool_rxnfc *info);
+	int	(*flush_rxnfc)(struct ieee80211_hw *hw,
+			       struct ieee80211_vif *vif);
 
 	void	(*mgd_prepare_tx)(struct ieee80211_hw *hw,
 				  struct ieee80211_vif *vif,

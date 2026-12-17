@@ -100,6 +100,10 @@ static int ieee80211_set_rxnfc(struct net_device *dev,
 	struct ieee80211_sub_if_data *sdata = IEEE80211_DEV_TO_SUB_IF(dev);
 	struct ieee80211_local *local = sdata->local;
 
+	if (info->cmd == ETHTOOL_SRXCLSRLINS &&
+	    !(dev->features & NETIF_F_NTUPLE))
+		return -EOPNOTSUPP;
+
 	guard(wiphy)(local->hw.wiphy);
 
 	if (!(sdata->flags & IEEE80211_SDATA_IN_DRIVER))
