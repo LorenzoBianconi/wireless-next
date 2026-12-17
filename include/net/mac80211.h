@@ -4559,6 +4559,15 @@ struct ieee80211_prep_tx_info {
  *	not held for this callback since it's expected to return a static
  *	value.
  *
+ * @get_rxnfc: Ethtool API to get the rx flow classification rules
+ *	(ETHTOOL_GRXCLSRLCNT, ETHTOOL_GRXCLSRULE and ETHTOOL_GRXCLSRLALL)
+ *	configured through @set_rxnfc. For ETHTOOL_GRXCLSRLCNT the driver
+ *	reports the number of rules and the rule table size, setting
+ *	RX_CLS_LOC_SPECIAL if it can select the rule location itself. For
+ *	ETHTOOL_GRXCLSRLALL the driver fills @rule_locs, sized according to
+ *	info->rule_cnt. Only called for interfaces added to the driver, with
+ *	the wiphy mutex held. Optional.
+ *
  * @set_rxnfc: Ethtool API to add or remove rx flow classification rules
  *	(ETHTOOL_SRXCLSRLINS and ETHTOOL_SRXCLSRLDEL), used to steer the
  *	received frames to a given hw rx ring or to drop them. On insertion,
@@ -5042,6 +5051,8 @@ struct ieee80211_ops {
 				  struct ieee80211_vif *vif,
 				  u32 sset, u8 *data);
 	u32	(*get_rx_ring_count)(struct ieee80211_hw *hw);
+	int	(*get_rxnfc)(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+			     struct ethtool_rxnfc *info, u32 *rule_locs);
 	int	(*set_rxnfc)(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 			     struct ethtool_rxnfc *info);
 

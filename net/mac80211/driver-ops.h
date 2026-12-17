@@ -99,6 +99,24 @@ static inline u32 drv_get_rx_ring_count(struct ieee80211_local *local)
 	return ret;
 }
 
+static inline int drv_get_rxnfc(struct ieee80211_local *local,
+				struct ieee80211_sub_if_data *sdata,
+				struct ethtool_rxnfc *info, u32 *rule_locs)
+{
+	int ret = -EOPNOTSUPP;
+
+	might_sleep();
+	lockdep_assert_wiphy(local->hw.wiphy);
+
+	trace_drv_get_rxnfc(local, sdata);
+	if (local->ops->get_rxnfc)
+		ret = local->ops->get_rxnfc(&local->hw, &sdata->vif, info,
+					    rule_locs);
+	trace_drv_return_int(local, ret);
+
+	return ret;
+}
+
 static inline int drv_set_rxnfc(struct ieee80211_local *local,
 				struct ieee80211_sub_if_data *sdata,
 				struct ethtool_rxnfc *info)
