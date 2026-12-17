@@ -11217,6 +11217,181 @@ err_vdev_del:
 	return ret;
 }
 
+#define ATH12K_RX_FSE_META_ETHTOOL	BIT(15)
+#define ATH12K_RX_FSE_META_IPV4		BIT(14)
+#define ATH12K_RX_FSE_META_IPV6		BIT(13)
+#define ATH12K_RX_FSE_META_INET		(ATH12K_RX_FSE_META_IPV4 | \
+					 ATH12K_RX_FSE_META_IPV6)
+
+static struct ath12k_dp_rx_fst *ath12k_mac_rx_fst_get(struct ath12k_hw *ah,
+						      struct ath12k_dp **dp)
+{
+	struct ath12k_base *ab = ath12k_ah_to_ar(ah, 0)->ab;
+
+	/* The FST is shared by all the devices in the group and it is only
+	 * allocated if the hw supports FSE.
+	 */
+	*dp = ath12k_ab_to_dp(ab);
+
+	return ab->ag->dp_hw_grp.fst;
+}
+
+static int ath12k_mac_rx_flow_get(struct ath12k_dp *dp,
+				  struct ath12k_dp_rx_fst *fst, u32 loc,
+				  struct rx_flow_info *info)
+{
+	int ret;
+
+	ret = ath12k_dp_arch_rx_fse_flow_get(dp, fst, loc, info);
+	if (ret)
+		return -ENOENT;
+
+	if (!(info->fse_meta & ATH12K_RX_FSE_META_ETHTOOL))
+		return -ENOENT;
+
+	/* An ethtool rule is either an IPv4 or an IPv6 flow */
+	switch (info->fse_meta & ATH12K_RX_FSE_META_INET) {
+	case ATH12K_RX_FSE_META_IPV4:
+	case ATH12K_RX_FSE_META_IPV6:
+		break;
+	default:
+		return -ENOENT;
+	}
+
+	/* Keep only the metadata bits owned by ethtool, so deleting the rule
+	 * does not drop the other users of the entry.
+	 */
+	info->fse_meta &= ATH12K_RX_FSE_META_ETHTOOL | ATH12K_RX_FSE_META_INET;
+
+	return 0;
+}
+
+static int ath12k_mac_rx_flow_parse(struct ath12k_hw *ah,
+				    const struct ethtool_rx_flow_spec *fs,
+				    struct rx_flow_info *info)
+{
+	struct hal_flow_tuple *tuple = &info->tuple;
+	u64 ring;
+
+	memset(info, 0, sizeof(*info));
+	info->fse_meta = ATH12K_RX_FSE_META_ETHTOOL;
+
+	if (fs->flow_type & (FLOW_EXT | FLOW_MAC_EXT | FLOW_RSS))
+		return -EOPNOTSUPP;
+
+	/* The FSE only supports exact 5-tuple matches */
+	switch (fs->flow_type) {
+	case TCP_V4_FLOW:
+	case UDP_V4_FLOW: {
+		const struct ethtool_tcpip4_spec *v = &fs->h_u.tcp_ip4_spec;
+		const struct ethtool_tcpip4_spec *m = &fs->m_u.tcp_ip4_spec;
+
+		if (m->ip4src != cpu_to_be32(0xffffffff) ||
+		    m->ip4dst != cpu_to_be32(0xffffffff) ||
+		    m->psrc != cpu_to_be16(0xffff) ||
+		    m->pdst != cpu_to_be16(0xffff) ||
+		    m->tos)
+			return -EINVAL;
+
+		/* IPv4-compatible IPv6 address (::a.b.c.d) */
+		tuple->src_v6.s6_addr32[3] = v->ip4src;
+		tuple->dst_v6.s6_addr32[3] = v->ip4dst;
+		tuple->src_port = be16_to_cpu(v->psrc);
+		tuple->dst_port = be16_to_cpu(v->pdst);
+		tuple->l4_proto = fs->flow_type == TCP_V4_FLOW ? IPPROTO_TCP
+							       : IPPROTO_UDP;
+		info->fse_meta |= ATH12K_RX_FSE_META_IPV4;
+		break;
+	}
+	case TCP_V6_FLOW:
+	case UDP_V6_FLOW: {
+		const struct ethtool_tcpip6_spec *v = &fs->h_u.tcp_ip6_spec;
+		const struct ethtool_tcpip6_spec *m = &fs->m_u.tcp_ip6_spec;
+
+		if (memchr_inv(m->ip6src, 0xff, sizeof(m->ip6src)) ||
+		    memchr_inv(m->ip6dst, 0xff, sizeof(m->ip6dst)) ||
+		    m->psrc != cpu_to_be16(0xffff) ||
+		    m->pdst != cpu_to_be16(0xffff) ||
+		    m->tclass)
+			return -EINVAL;
+
+		memcpy(&tuple->src_v6, v->ip6src, sizeof(tuple->src_v6));
+		memcpy(&tuple->dst_v6, v->ip6dst, sizeof(tuple->dst_v6));
+		tuple->src_port = be16_to_cpu(v->psrc);
+		tuple->dst_port = be16_to_cpu(v->pdst);
+		tuple->l4_proto = fs->flow_type == TCP_V6_FLOW ? IPPROTO_TCP
+							       : IPPROTO_UDP;
+		info->fse_meta |= ATH12K_RX_FSE_META_IPV6;
+		break;
+	}
+	default:
+		return -EOPNOTSUPP;
+	}
+
+	if (fs->ring_cookie == RX_CLS_FLOW_DISC) {
+		info->drop = true;
+	} else {
+		if (ethtool_get_flow_spec_ring_vf(fs->ring_cookie))
+			return -EINVAL;
+
+		ring = ethtool_get_flow_spec_ring(fs->ring_cookie);
+		if (ring >= ath12k_mac_op_get_rx_ring_count(ah->hw))
+			return -EINVAL;
+
+		info->ring_id = ring;
+	}
+
+	return 0;
+}
+
+static int ath12k_mac_rx_flow_rule_insert(struct ath12k_hw *ah,
+					  struct ethtool_rx_flow_spec *fs)
+{
+	struct ath12k_dp_rx_fst *fst;
+	struct rx_flow_info info;
+	struct ath12k_dp *dp;
+	int ret;
+
+	fst = ath12k_mac_rx_fst_get(ah, &dp);
+	if (!fst)
+		return -EOPNOTSUPP;
+
+	/* The rule location is the FST entry selected by the flow hash */
+	if (fs->location != RX_CLS_LOC_ANY)
+		return -EINVAL;
+
+	ret = ath12k_mac_rx_flow_parse(ah, fs, &info);
+	if (ret)
+		return ret;
+
+	/* -EEXIST if the 5-tuple is already used by an ethtool rule */
+	ret = ath12k_dp_arch_rx_fse_entry_add(dp, fst, &info);
+	if (ret)
+		return ret;
+
+	fs->location = info.hash;
+
+	return 0;
+}
+
+static int ath12k_mac_rx_flow_rule_delete(struct ath12k_hw *ah, u32 loc)
+{
+	struct ath12k_dp_rx_fst *fst;
+	struct rx_flow_info info;
+	struct ath12k_dp *dp;
+	int ret;
+
+	fst = ath12k_mac_rx_fst_get(ah, &dp);
+	if (!fst)
+		return -EOPNOTSUPP;
+
+	ret = ath12k_mac_rx_flow_get(dp, fst, loc, &info);
+	if (ret)
+		return ret;
+
+	return ath12k_dp_arch_rx_fse_entry_delete(dp, fst, &info);
+}
+
 void ath12k_mac_op_remove_interface(struct ieee80211_hw *hw,
 				    struct ieee80211_vif *vif)
 {
@@ -11336,6 +11511,43 @@ u32 ath12k_mac_op_get_rx_ring_count(struct ieee80211_hw *hw)
 	return hweight8(mask);
 }
 EXPORT_SYMBOL(ath12k_mac_op_get_rx_ring_count);
+
+int ath12k_mac_op_set_rxnfc(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+			    struct ethtool_rxnfc *info)
+{
+	struct ath12k_hw *ah = ath12k_hw_to_ah(hw);
+
+	lockdep_assert_wiphy(hw->wiphy);
+
+	switch (info->cmd) {
+	case ETHTOOL_SRXCLSRLINS:
+		return ath12k_mac_rx_flow_rule_insert(ah, &info->fs);
+	case ETHTOOL_SRXCLSRLDEL:
+		return ath12k_mac_rx_flow_rule_delete(ah, info->fs.location);
+	default:
+		return -EOPNOTSUPP;
+	}
+}
+EXPORT_SYMBOL(ath12k_mac_op_set_rxnfc);
+
+int ath12k_mac_op_flush_rxnfc(struct ieee80211_hw *hw,
+			      struct ieee80211_vif *vif)
+{
+	struct ath12k_dp_rx_fst *fst;
+	struct ath12k_dp *dp;
+
+	lockdep_assert_wiphy(hw->wiphy);
+
+	fst = ath12k_mac_rx_fst_get(ath12k_hw_to_ah(hw), &dp);
+	if (!fst)
+		return 0;
+
+	/* The rules are global to the hw group and ethtool is the only FSE
+	 * user, so remove the whole table.
+	 */
+	return ath12k_dp_arch_rx_fse_flush_table(dp, fst);
+}
+EXPORT_SYMBOL(ath12k_mac_op_flush_rxnfc);
 
 int ath12k_mac_op_set_antenna(struct ieee80211_hw *hw, int radio_idx,
 			      u32 tx_ant, u32 rx_ant)

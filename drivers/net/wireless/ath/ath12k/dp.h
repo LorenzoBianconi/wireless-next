@@ -446,6 +446,9 @@ struct ath12k_dp_arch_ops {
 	int (*rx_fse_entry_add)(struct ath12k_dp *dp,
 				struct ath12k_dp_rx_fst *fst,
 				struct rx_flow_info *info);
+	int (*rx_fse_flow_get)(struct ath12k_dp *dp,
+			       struct ath12k_dp_rx_fst *fst, u32 hash,
+			       struct rx_flow_info *info);
 	int (*rx_fse_entry_delete)(struct ath12k_dp *dp,
 			           struct ath12k_dp_rx_fst *fst,
 				   struct rx_flow_info *info);
@@ -879,6 +882,14 @@ ath12k_dp_arch_rx_fse_entry_add(struct ath12k_dp *dp,
 				struct rx_flow_info *info)
 {
 	return dp->ops->rx_fse_entry_add(dp, fst, info);
+}
+
+static inline int
+ath12k_dp_arch_rx_fse_flow_get(struct ath12k_dp *dp,
+			       struct ath12k_dp_rx_fst *fst, u32 index,
+			       struct rx_flow_info *info)
+{
+	return dp->ops->rx_fse_flow_get(dp, fst, index, info);
 }
 
 static inline int

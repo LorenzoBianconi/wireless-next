@@ -68,6 +68,9 @@ int ath12k_wifi7_dp_rx_fst_init(struct ath12k_dp *dp,
 int ath12k_wifi7_dp_rx_fse_entry_add(struct ath12k_dp *dp,
 				     struct ath12k_dp_rx_fst *fst,
 				     struct rx_flow_info *info);
+int ath12k_wifi7_dp_rx_fse_flow_get(struct ath12k_dp *dp,
+				    struct ath12k_dp_rx_fst *fst, u32 hash,
+				    struct rx_flow_info *info);
 int ath12k_wifi7_dp_rx_fse_entry_delete(struct ath12k_dp *dp,
 					struct ath12k_dp_rx_fst *fst,
 					struct rx_flow_info *info);

@@ -936,6 +936,8 @@ int ath12k_wifi7_hal_rx_fse_entry_hash_get(struct hal_rx_fst *fst,
 int ath12k_wifi7_hal_rx_fse_entry_commit(struct hal_rx_fst *fst, u32 hash,
 					 struct rx_flow_info *info);
 void ath12k_wifi7_hal_rx_fse_entry_delete(struct hal_rx_fse *e);
+int ath12k_wifi7_hal_rx_fse_entry_get(struct hal_rx_fst *fst, u32 hash,
+				      struct rx_flow_info *info);
 u32 ath12k_wifi7_hal_rx_fse_toeplitz_hash_get(struct hal_rx_fst *fst,
 					      struct hal_flow_tuple *tuple);
 

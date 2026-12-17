@@ -1259,3 +1259,36 @@ void ath12k_wifi7_hal_rx_fse_entry_delete(struct hal_rx_fse *e)
 	e->info2 = 0;
 	e->meta = 0;
 }
+
+int ath12k_wifi7_hal_rx_fse_entry_get(struct hal_rx_fst *fst, u32 hash,
+				      struct rx_flow_info *info)
+{
+	struct hal_rx_fse *e;
+	u8 reo_dest;
+	int ret;
+
+	if (hash >= fst->num_entries)
+		return -EINVAL;
+
+	memset(info, 0, sizeof(*info));
+
+	ret = ath12k_wifi7_hal_rx_fse_tuple_get(fst, hash, &info->tuple);
+	if (ret)
+		return -ENOENT;
+
+	info->hash = hash;
+	e = &fst->d[hash];
+	info->fse_meta = le32_to_cpu(e->meta);
+	info->service_code = le32_get_bits(e->info2, HAL_RX_FSE_SERVICE_CODE);
+	info->ppe = le32_get_bits(e->info2, HAL_RX_FSE_USE_PPE);
+	info->drop = le32_get_bits(e->info2, HAL_RX_FSE_MSDU_DROP);
+
+	/* Map the hw REO destination ring back to the reo_dst_ring[] index */
+	reo_dest = le32_get_bits(e->info2, HAL_RX_FSE_REO_ID);
+	if (reo_dest >= HAL_RX_REO_DEST_RING_SW5)
+		info->ring_id = reo_dest - HAL_RX_REO_DEST_RING_SW5 + 4;
+	else if (reo_dest >= HAL_RX_REO_DEST_RING_SW1)
+		info->ring_id = reo_dest - HAL_RX_REO_DEST_RING_SW1;
+
+	return 0;
+}

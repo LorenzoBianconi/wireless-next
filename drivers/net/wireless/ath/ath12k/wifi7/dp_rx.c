@@ -2508,6 +2508,19 @@ unlock:
 	return ret;
 }
 
+int ath12k_wifi7_dp_rx_fse_flow_get(struct ath12k_dp *dp,
+				    struct ath12k_dp_rx_fst *fst, u32 hash,
+				    struct rx_flow_info *info)
+{
+	int ret;
+
+	mutex_lock(&fst->lock);
+	ret = ath12k_wifi7_hal_rx_fse_entry_get(fst->hal_rx_fst, hash, info);
+	mutex_unlock(&fst->lock);
+
+	return ret;
+}
+
 int ath12k_wifi7_dp_rx_fse_table_flush(struct ath12k_dp *dp,
 				       struct ath12k_dp_rx_fst *fst)
 {
