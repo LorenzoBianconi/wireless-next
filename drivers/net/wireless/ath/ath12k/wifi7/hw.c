@@ -1407,6 +1407,7 @@ static const struct ieee80211_ops ath12k_ops_wifi7 = {
 #ifdef CONFIG_ATH12K_DEBUGFS
 	.link_sta_add_debugfs           = ath12k_debugfs_link_sta_op_add,
 #endif
+	.get_rxnfc			= ath12k_mac_op_get_rxnfc,
 	.set_rxnfc			= ath12k_mac_op_set_rxnfc,
 	.flush_rxnfc			= ath12k_mac_op_flush_rxnfc,
 };

@@ -11344,6 +11344,47 @@ static int ath12k_mac_rx_flow_parse(struct ath12k_hw *ah,
 	return 0;
 }
 
+static void ath12k_mac_rx_flow_to_fs(const struct rx_flow_info *info,
+				     struct ethtool_rx_flow_spec *fs)
+{
+	const struct hal_flow_tuple *tuple = &info->tuple;
+	bool tcp = tuple->l4_proto == IPPROTO_TCP;
+	u32 loc = fs->location;
+
+	memset(fs, 0, sizeof(*fs));
+	fs->location = loc;
+
+	if (info->fse_meta & ATH12K_RX_FSE_META_IPV4) {
+		struct ethtool_tcpip4_spec *v = &fs->h_u.tcp_ip4_spec;
+		struct ethtool_tcpip4_spec *m = &fs->m_u.tcp_ip4_spec;
+
+		fs->flow_type = tcp ? TCP_V4_FLOW : UDP_V4_FLOW;
+		v->ip4src = tuple->src_v6.s6_addr32[3];
+		v->ip4dst = tuple->dst_v6.s6_addr32[3];
+		v->psrc = cpu_to_be16(tuple->src_port);
+		v->pdst = cpu_to_be16(tuple->dst_port);
+		m->ip4src = cpu_to_be32(0xffffffff);
+		m->ip4dst = cpu_to_be32(0xffffffff);
+		m->psrc = cpu_to_be16(0xffff);
+		m->pdst = cpu_to_be16(0xffff);
+	} else {
+		struct ethtool_tcpip6_spec *v = &fs->h_u.tcp_ip6_spec;
+		struct ethtool_tcpip6_spec *m = &fs->m_u.tcp_ip6_spec;
+
+		fs->flow_type = tcp ? TCP_V6_FLOW : UDP_V6_FLOW;
+		memcpy(v->ip6src, &tuple->src_v6, sizeof(v->ip6src));
+		memcpy(v->ip6dst, &tuple->dst_v6, sizeof(v->ip6dst));
+		v->psrc = cpu_to_be16(tuple->src_port);
+		v->pdst = cpu_to_be16(tuple->dst_port);
+		memset(m->ip6src, 0xff, sizeof(m->ip6src));
+		memset(m->ip6dst, 0xff, sizeof(m->ip6dst));
+		m->psrc = cpu_to_be16(0xffff);
+		m->pdst = cpu_to_be16(0xffff);
+	}
+
+	fs->ring_cookie = info->drop ? RX_CLS_FLOW_DISC : info->ring_id;
+}
+
 static int ath12k_mac_rx_flow_rule_insert(struct ath12k_hw *ah,
 					  struct ethtool_rx_flow_spec *fs)
 {
@@ -11511,6 +11552,58 @@ u32 ath12k_mac_op_get_rx_ring_count(struct ieee80211_hw *hw)
 	return hweight8(mask);
 }
 EXPORT_SYMBOL(ath12k_mac_op_get_rx_ring_count);
+
+int ath12k_mac_op_get_rxnfc(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+			    struct ethtool_rxnfc *info, u32 *rule_locs)
+{
+	struct ath12k_hw *ah = ath12k_hw_to_ah(hw);
+	struct ath12k_dp_rx_fst *fst;
+	struct rx_flow_info flow;
+	u32 num_rules = 0, num_entries;
+	struct ath12k_dp *dp;
+	int i;
+
+	lockdep_assert_wiphy(hw->wiphy);
+
+	fst = ath12k_mac_rx_fst_get(ah, &dp);
+	if (!fst)
+		return -EOPNOTSUPP;
+
+	num_entries = ath12k_dp_arch_rx_fst_num_entries(dp, fst);
+	switch (info->cmd) {
+	case ETHTOOL_GRXCLSRLCNT:
+		for (i = 0; i < num_entries; i++) {
+			if (!ath12k_mac_rx_flow_get(dp, fst, i, &flow))
+				num_rules++;
+		}
+		info->rule_cnt = num_rules;
+		/* The driver selects the rule location */
+		info->data = num_entries | RX_CLS_LOC_SPECIAL;
+		return 0;
+	case ETHTOOL_GRXCLSRULE:
+		if (ath12k_mac_rx_flow_get(dp, fst, info->fs.location, &flow))
+			return -ENOENT;
+
+		ath12k_mac_rx_flow_to_fs(&flow, &info->fs);
+		return 0;
+	case ETHTOOL_GRXCLSRLALL:
+		for (i = 0; i < num_entries; i++) {
+			if (ath12k_mac_rx_flow_get(dp, fst, i, &flow))
+				continue;
+
+			if (num_rules == info->rule_cnt)
+				return -EMSGSIZE;
+
+			rule_locs[num_rules++] = i;
+		}
+		info->rule_cnt = num_rules;
+		info->data = num_entries;
+		return 0;
+	default:
+		return -EOPNOTSUPP;
+	}
+}
+EXPORT_SYMBOL(ath12k_mac_op_get_rxnfc);
 
 int ath12k_mac_op_set_rxnfc(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 			    struct ethtool_rxnfc *info)

@@ -2389,6 +2389,14 @@ void ath12k_wifi7_dp_rx_fst_free(struct ath12k_dp *dp,
 	ath12k_wifi7_hal_rx_fst_free(dp->ab, fst->hal_rx_fst);
 }
 
+u32 ath12k_wifi7_dp_rx_fst_num_entries(struct ath12k_dp *dp,
+				       struct ath12k_dp_rx_fst *fst)
+{
+	struct hal_rx_fst *hal_rx_fst = fst->hal_rx_fst;
+
+	return hal_rx_fst->num_entries;
+}
+
 int ath12k_wifi7_dp_rx_fst_init(struct ath12k_dp *dp,
 				struct ath12k_dp_rx_fst *fst)
 {

@@ -443,6 +443,8 @@ struct ath12k_dp_arch_ops {
 	int (*rx_fst_alloc)(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst);
 	void (*rx_fst_free)(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst);
 	int (*rx_fst_init)(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst);
+	u32 (*rx_fst_num_entries)(struct ath12k_dp *dp,
+				  struct ath12k_dp_rx_fst *fst);
 	int (*rx_fse_entry_add)(struct ath12k_dp *dp,
 				struct ath12k_dp_rx_fst *fst,
 				struct rx_flow_info *info);
@@ -874,6 +876,13 @@ static inline int
 ath12k_dp_arch_rx_fst_init(struct ath12k_dp *dp, struct ath12k_dp_rx_fst *fst)
 {
 	return dp->ops->rx_fst_init(dp, fst);
+}
+
+static inline u32
+ath12k_dp_arch_rx_fst_num_entries(struct ath12k_dp *dp,
+				  struct ath12k_dp_rx_fst *fst)
+{
+	return dp->ops->rx_fst_num_entries(dp, fst);
 }
 
 static inline int

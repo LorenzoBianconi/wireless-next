@@ -159,6 +159,7 @@ static const struct ath12k_dp_arch_ops ath12k_wifi7_dp_arch_ops = {
 	.rx_fst_alloc = ath12k_wifi7_dp_rx_fst_alloc,
 	.rx_fst_free = ath12k_wifi7_dp_rx_fst_free,
 	.rx_fst_init = ath12k_wifi7_dp_rx_fst_init,
+	.rx_fst_num_entries = ath12k_wifi7_dp_rx_fst_num_entries,
 	.rx_fse_entry_add = ath12k_wifi7_dp_rx_fse_entry_add,
 	.rx_fse_flow_get = ath12k_wifi7_dp_rx_fse_flow_get,
 	.rx_fse_entry_delete = ath12k_wifi7_dp_rx_fse_entry_delete,

@@ -270,6 +270,8 @@ int ath12k_mac_op_set_antenna(struct ieee80211_hw *hw, int radio_idx,
 int ath12k_mac_op_get_antenna(struct ieee80211_hw *hw, int radio_idx,
 			      u32 *tx_ant, u32 *rx_ant);
 u32 ath12k_mac_op_get_rx_ring_count(struct ieee80211_hw *hw);
+int ath12k_mac_op_get_rxnfc(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+			    struct ethtool_rxnfc *info, u32 *rule_locs);
 int ath12k_mac_op_set_rxnfc(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 			    struct ethtool_rxnfc *info);
 int ath12k_mac_op_flush_rxnfc(struct ieee80211_hw *hw,
